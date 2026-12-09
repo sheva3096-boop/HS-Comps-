@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Збірки Полів бою</title>
+<meta name="claude:search" content="Мобільний помічник для Hearthstone Battlegrounds (Поля бою): гравець обирає п'ять типів істот, що є в лобі, і бачить найкращі збірки для цього матчу. Рейтинг поєднує тір-листи та статистику кількох сайтів зі збірками, показує ключові карти й позначає ті, яких у лобі не буде. Темний інтерфейс у стилі таверни з золотими акцентами.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BG Збірки">
+<meta name="theme-color" content="#1b130c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: швидка підказка за столом таверни — коротко, впевнено, без зайвого
+   IDEA: дошка в таверні — дерев'яна вивіска зверху, жетони типів як монети, збірки як картки замовлень
+   PICTURE: сітка з 10 жетонів типів — головний робочий об'єкт; під нею живий рейтинг
+   COLOUR and TYPE: темне дерево, золото таверни, кольори тірів; Oswald для заголовків, Rubik для тексту
+   LAYOUT: одна колонка до 720px; на широкому екрані жетони ліворуч липкі, рейтинг праворуч */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbf8f3,#16110c);--panel:light-dark(#ffffff,#211912);--line:light-dark(#e4d9c8,#3a2c1f);
+--ink:light-dark(#1d140c,#f2e8d8);--mute:light-dark(#6d5d4b,#b5a48d);--gold:light-dark(#a86a12,#e7b552);
+--wood1:#3b2614;--wood2:#22160b;--warn:light-dark(#b3361f,#ff8a6b);--ok:light-dark(#2f7d3a,#8fd18e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.os{font-family:Oswald,Impact,sans-serif;font-weight:600;letter-spacing:.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{background:linear-gradient(180deg,var(--wood1),var(--wood2));color:#f6e7c8;padding:calc(env(safe-area-inset-top) + 18px) max(5vw,16px) 18px;border-bottom:3px solid #b8862f}
+header h1{margin:0;font-size:clamp(28px,7vw,40px);line-height:1.05;text-wrap:balance}
+header p{margin:6px 0 0;color:#d7c3a0;font-size:14px}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(4vw,14px) calc(env(safe-area-inset-bottom) + 40px);display:grid;gap:22px}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}.pick{position:sticky;top:12px}}
+.pick{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.pickhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.pickhead h2{margin:0;font-size:22px}
+.count{font:600 18px Oswald,sans-serif;color:var(--gold);white-space:nowrap}
+.tribes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tb{display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:transparent;text-align:left;transition:transform .12s,border-color .12s,background .12s}
+.tb .coin{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:600 14px Oswald,sans-serif;color:#fff;background:var(--c);box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),inset 0 2px 0 rgba(255,255,255,.25)}
+.tb b{font-weight:500;line-height:1.2}
+.tb small{display:block;color:var(--mute);font-size:12px}
+.tb[aria-pressed=true]{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.tb:disabled{opacity:.38;cursor:default}
+.tb:active:not(:disabled){transform:scale(.97)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:9px 12px;min-height:40px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--gold);color:#1b130c;font-weight:600}
+.ghost{border:1px solid var(--line);background:transparent;border-radius:10px;padding:9px 14px;min-height:40px;font-size:14px}
+.lbl{font-size:13px;color:var(--mute);width:100%;margin-bottom:-4px}
+.hint{font-size:14px;color:var(--mute);margin:12px 0 0}
+.res h2{margin:0 0 4px;font-size:clamp(24px,5vw,32px);line-height:1.1}
+.res .sub{color:var(--mute);font-size:14px;margin:0 0 14px}
+.tribebar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.tchip{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.tchip i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:1px}
+.comps{display:grid;gap:12px;list-style:none;margin:0;padding:0}
+.comp{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.comp.weak{opacity:.72}
+.ch{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 14px 10px;width:100%;border:0;background:transparent;text-align:left}
+.rk{font:600 22px Oswald,sans-serif;color:var(--mute);width:28px;text-align:center}
+.cn{font:600 19px/1.15 Oswald,sans-serif}
+.cn small{display:block;font:400 13px Rubik,sans-serif;color:var(--mute);margin-top:3px}
+.sc{text-align:right}
+.sc b{font:600 26px/1 Oswald,sans-serif;color:var(--gold)}
+.sc small{display:block;font-size:11px;color:var(--mute)}
+.bar{height:5px;background:var(--line);margin:0 14px;border-radius:3px;overflow:hidden}
+.bar span{display:block;height:100%;background:linear-gradient(90deg,#b8862f,var(--gold));border-radius:3px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}
+.tag{font-size:12.5px;padding:3px 8px;border-radius:7px;background:color-mix(in srgb,var(--ink) 7%,transparent);white-space:nowrap}
+.tier{font-weight:600;color:#fff;background:var(--t)}
+.warn{color:var(--warn);font-size:13.5px;padding:8px 14px 0}
+.cards{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 14px}
+.card{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;padding:4px 9px 4px 4px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.card .lv{flex:none;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font:600 12px Oswald,sans-serif;color:#fff;background:var(--c,#7a6a58)}
+.card.core{border-color:var(--gold)}
+.card.out{text-decoration:line-through;opacity:.5}
+details.more{border-top:1px solid var(--line)}
+details.more summary{padding:11px 14px;font-size:14px;color:var(--gold);cursor:pointer;list-style:none;min-height:44px}
+details.more summary::-webkit-details-marker{display:none}
+.mb{padding:0 14px 14px;font-size:14.5px}
+.mb h4{margin:10px 0 4px;font:600 13px Rubik,sans-serif;color:var(--mute)}
+.mb p{margin:0 0 8px}
+.mb a{color:var(--gold)}
+.src{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px}
+.empty{padding:20px;border:1px dashed var(--line);border-radius:14px;color:var(--mute);text-align:center}
+.sec{margin-top:26px}
+.sec h3{font-size:20px;margin:0 0 8px}
+.mini{display:grid;gap:6px;list-style:none;padding:0;margin:0}
+.mini li{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+.mini li span:last-child{white-space:nowrap;color:var(--mute)}
+.pp{background:var(--panel);border:2px solid var(--gold);border-radius:16px;padding:14px;margin:0 0 18px}
+.pph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.pph h3{margin:0;font-size:20px}
+.pp video{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:#1d140c}
+.gold{border:0;border-radius:12px;background:var(--gold);color:#1b130c;font-weight:600;padding:12px 18px;min-height:48px;font-size:16px}
+.pickbtn{margin:0 14px 14px;border:1px solid var(--gold);background:transparent;color:var(--gold);border-radius:10px;padding:9px 14px;min-height:44px;font-size:14.5px;font-weight:500}
+.comp.chosen{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+footer{font-size:13px;color:var(--mute);line-height:1.6}
+footer a{color:var(--gold)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Збірки Полів бою</h1>
+  <p id="fresh">Обери 5 типів істот у лобі — покажу, що збирати</p>
+</header>
+<main class="wrap">
+  <section class="pick" aria-label="Типи в лобі">
+    <div class="pickhead"><h2>Типи в лобі</h2><span class="count" id="count">0 / 5</span></div>
+    <div class="tribes" id="tribes"></div>
+    <div class="row">
+      <span class="lbl">Статистика гравців</span>
+      <div class="seg" id="mode"><button data-v="all">Усі рейтинги</button><button data-v="high">Топ 25%</button></div>
+    </div>
+    <div class="row">
+      <span class="lbl">Складність</span>
+      <div class="seg" id="diff"><button data-v="">Будь-яка</button><button data-v="Easy">Легко</button><button data-v="Medium">Середньо</button><button data-v="Hard">Важко</button></div>
+    </div>
+    <div class="row"><button class="ghost" id="reset">Скинути вибір</button></div>
+    <p class="hint">Лобі пам'ятається між запусками. Додай сторінку на екран «Додому» через «Поділитися» в Safari.</p>
+  </section>
+  <section class="res" aria-live="polite">
+    <div class="pp" id="pp" hidden>
+      <div class="pph"><h3>Обрана збірка</h3><button class="ghost" id="ppclose">Прибрати</button></div>
+      <video id="pv" muted playsinline autoplay></video>
+      <div class="row"><button class="gold" id="pipbtn">Картинка в картинці</button></div>
+      <p class="hint" id="piphint">Натисни, потім перейди в Hearthstone — вікно зі збіркою лишиться поверх гри. Його можна зменшити або сховати збоку екрана.</p>
+      <canvas id="pc" width="1280" height="720" hidden></canvas>
+    </div>
+    <h2 id="rtitle">Найкращі збірки</h2>
+    <p class="sub" id="rsub"></p>
+    <div class="tribebar" id="tribebar"></div>
+    <ol class="comps" id="list"></ol>
+    <div class="sec" id="statsec"></div>
+    <div class="sec" id="outsec"></div>
+    <div class="sec"><footer id="foot"></footer></div>
+  </section>
+</main>
+<script>
+{
+const DATA = /*__DATA__*/null;
+const TRIBES=[
+ ['ab','Аберації','Аберрации','#8a5cc8'],['be','Звірі','Звери','#a8702f'],['de','Демони','Демоны','#a3365a'],
+ ['dr','Дракони','Драконы','#c9472f'],['el','Елементалі','Элементали','#d9821f'],['me','Механізми','Механизмы','#5f7f96'],
+ ['mu','Мурлоки','Мурлоки','#22917f'],['pi','Пірати','Пираты','#3a6db5'],['qu','Свинобрази','Свинобразы','#c25d86'],
+ ['un','Нежить','Нежить','#5f8f43']];
+const TR=Object.fromEntries(TRIBES.map(t=>[t[0],{ua:t[1],ru:t[2],c:t[3]}]));
+const PREFIX={aberration:'ab',aberrations:'ab',beast:'be',beasts:'be',demon:'de',demons:'de',dragon:'dr',dragons:'dr',elemental:'el',elementals:'el',mech:'me',mechs:'me',murloc:'mu',murlocs:'mu',pirate:'pi',pirates:'pi',quilboar:'qu',undead:'un'};
+const HSR_MAP={'undead-overflow':'undead_overflow','demons-apm-shop-buff':'demon_shop_buff','murlocs-apm':'murloc_spell','quilboar-keywords':'quilboar_bonus_keyword','dragons-nether-drake':'dragon_end_of_turn','aberrations-ooze':'aberration_ooze','beasts-goldrinn':'beast_goldrinn','elementals-keyword':'elemental_bonus_keyword','pirates-apm-bounties':'pirate_bounty','dragons-apm-evoker':'dragon_evoker','mechs-divine-shield':'mech_divine_shield'};
+const TIERPTS={S:4,A:3,B:2,C:1,D:0};
+const TIERCOL={S:'#d9472e',A:'#d8891c',B:'#5c9a3e',C:'#3f7fb3',D:'#7a7a7a'};
+const DIFF={Easy:'Легко',Medium:'Середньо',Hard:'Важко'};
+const STATUS={CORE:'core',ADDON:'addon',CYCLE:'cycle',TIMEWARP:'tw'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+let state={sel:store.get('bg.sel',[]),mode:store.get('bg.mode','all'),diff:store.get('bg.diff',''),pick:store.get('bg.pick',null)};
+state.sel=state.sel.filter(t=>TR[t]).slice(0,5);
+
+// ---- cards ----
+const CARD={},BYNAME={},BYDBF={};
+for(const [id,v] of Object.entries(DATA.cards)){
+  const c={id,en:v[0],name:v[6]||v[0],races:v[1]?v[1].split(','):[],tier:v[2],dbf:v[3],spell:v[4]==='s',pool:v[5]};
+  CARD[id]=c;BYDBF[c.dbf]=c;
+  const k=norm(c.en);if(!BYNAME[k]||(c.pool&&!BYNAME[k].pool))BYNAME[k]=c;
+}
+const cardBy=x=>typeof x==='number'?BYDBF[x]:(CARD[x]||BYNAME[norm(x)]||{id:x,name:x,en:x,races:[],tier:0});
+
+// ---- merge sources into one comp list ----
+function tribeOfId(id){const p=String(id).split(/[_-]/)[0].toLowerCase();return PREFIX[p]||null}
+function prettyName(id,fallback){
+  const parts=String(id).split(/[_-]/);const t=PREFIX[parts[0].toLowerCase()];
+  const rest=(t?parts.slice(1):parts).join(' ').replace(/(^|\s)\w/g,c=>c.toUpperCase());
+  return t?TR[t].ua+' — '+rest:(fallback||rest);
+}
+function buildComps(fs){
+  const map=new Map();
+  const get=id=>{if(!map.has(id))map.set(id,{id,tribe:tribeOfId(id),cards:new Map(),tips:[],src:{}});return map.get(id)};
+  for(const c of fs.comps){
+    const o=get(c.id);o.name=prettyName(c.id,c.name);o.diff=c.diff;o.src.fs={tier:c.tier};o.tips=c.tips||[];o.guide=true;
+    for(const [cid,st] of c.cards){const s=STATUS[st]||'addon';if(!o.cards.has(cid))o.cards.set(cid,s)}
+  }
+  for(const s of fs.stats){const o=get(s.id);o.stats=s;if(!o.name)o.name=prettyName(s.id)}
+  for(const c of DATA.monk.comps){
+    const fid=[...map.keys()].find(k=>norm(k)===norm(c.id));
+    const o=get(fid||c.id.replace(/-/g,'_'));if(!o.name)o.name=prettyName(o.id,c.name);
+    o.src.monk={tier:c.tier,avg:c.avg,top4:c.top4,pop:c.pop};o.diff=o.diff||c.diff;o.guide=true;
+    if(!o.cards.size)for(const n of c.cards){const k=cardBy(n);o.cards.set(k.id,'core')}
+  }
+  for(const c of DATA.hsr.comps){
+    const fid=HSR_MAP[c.id];const o=get(fid||'hsr:'+c.id);
+    if(!fid){o.tribe=tribeOfId(c.id);o.name=c.name.replace(/^(\w+) - /,(m,t)=>PREFIX[t.toLowerCase()]?TR[PREFIX[t.toLowerCase()]].ua+' — ':m);o.diff=c.diff}
+    o.src.hsr={tier:c.tier,sum:c.sum,url:c.url,diff:c.diff};o.guide=true;o.diff=o.diff||c.diff;
+    for(const d of c.core){const k=cardBy(d);if(k&&k.id)o.cards.set(k.id,'core')}
+  }
+  return [...map.values()];
+}
+let COMPS=buildComps(DATA.fs);
+
+// ---- scoring ----
+function cardAvail(c){
+  if(state.sel.length<5||c.spell||!c.races.length||c.races.includes('all'))return true;
+  return c.races.some(r=>state.sel.includes(r)||r==='na');
+}
+function evaluate(o){
+  const tiers=['fs','hsr','monk'].map(k=>o.src[k]&&TIERPTS[o.src[k].tier]).filter(v=>v!=null);
+  const tierScore=tiers.length?tiers.reduce((a,b)=>a+b,0)/tiers.length/4*100:null;
+  const raw=o.stats&&o.stats[state.mode];const st=raw&&raw.n>=150?raw:null;
+  const avg=st?st.avg:(o.src.monk&&o.src.monk.avg);
+  const top4=st?st.top4:(o.src.monk&&o.src.monk.top4);
+  // no reliable stats -> neutral prior of 50 so a single expert tier can't dominate
+  const placeScore=avg!=null?Math.max(0,Math.min(1,(4.6-avg)/2.1))*100:50;
+  let score=tierScore!=null?(tierScore+placeScore)/2:(avg!=null?placeScore:0);
+  const cards=[...o.cards].map(([id,s])=>({c:cardBy(id),s}));
+  const missing=cards.filter(x=>(x.s==='core')&&!cardAvail(x.c));
+  score*=Math.max(.4,1-.12*missing.length);
+  const tribeOk=!o.tribe||!state.sel.length||state.sel.includes(o.tribe);
+  return {o,score,avg,top4,n:st&&st.n,raw,cards,missing,tribeOk};
+}
+
+// ---- render ----
+const $=id=>document.getElementById(id);
+function renderTribes(){
+  $('tribes').innerHTML=TRIBES.map(([k,ua,en,c])=>{
+    const on=state.sel.includes(k),dis=!on&&state.sel.length>=5;
+    return `<button class="tb" style="--c:${c}" data-t="${k}" aria-pressed="${on}" ${dis?'disabled':''}><span class="coin">${ua.slice(0,2)}</span><span><b>${ua}</b><small>${en===ua?'&nbsp;':en}</small></span></button>`}).join('');
+  $('count').textContent=state.sel.length+' / 5';
+  for(const id of ['mode','diff'])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v===state[id]);
+}
+const tierTag=(label,t)=>t?`<span class="tag tier" style="--t:${TIERCOL[t]||'#777'}">${label} ${esc(t)}</span>`:'';
+function cardChip({c,s}){
+  const col=c.races&&c.races[0]&&TR[c.races[0]]?TR[c.races[0]].c:'';
+  const out=!cardAvail(c);
+  return `<span class="card ${s==='core'?'core':''} ${out?'out':''}" ${col?`style="--c:${col}"`:''} title="${out?'Цього типу немає в лобі':''}"><span class="lv">${c.spell?'✦':(c.tier||'·')}</span>${esc(c.name)}</span>`;
+}
+function compHTML(e,i){
+  const o=e.o,fsT=o.src.fs&&o.src.fs.tier,hT=o.src.hsr&&o.src.hsr.tier,mT=o.src.monk&&o.src.monk.tier;
+  const main=e.cards.filter(x=>x.s==='core'||x.s==='addon').slice(0,10);
+  const extra=e.cards.filter(x=>x.s==='cycle');
+  const tw=e.cards.filter(x=>x.s==='tw');
+  const tips=o.tips.map(t=>`${t.when?`<h4>Коли переходити</h4><p>${esc(t.when)}</p>`:''}<h4>Порада (${esc(t.author||'експерт')}, англ.)</h4><p>${esc(t.tip)}</p>`).join('');
+  return `<li class="comp ${e.n||o.guide?'':'weak'} ${state.pick===o.id?'chosen':''}">
+  <div class="ch"><span class="rk">${i+1}</span><span class="cn">${esc(o.name)}<small>${o.tribe?TR[o.tribe].ru:'Змішана'}${o.src.hsr&&o.src.hsr.sum?' · '+esc(o.src.hsr.sum):''}</small></span><span class="sc"><b>${Math.round(e.score)}</b><small>бал</small></span></div>
+  <div class="bar"><span style="width:${Math.round(e.score)}%"></span></div>
+  <div class="meta">${tierTag('Firestone',fsT)}${tierTag('HSReplay',hT)}${tierTag('HSMonk',mT)}
+   ${e.avg!=null?`<span class="tag">Сер. місце ${e.avg.toFixed(2)}</span>`:''}${e.top4!=null?`<span class="tag">Топ-4 ${Math.round(e.top4)}%</span>`:''}
+   ${o.diff?`<span class="tag">${DIFF[o.diff]||esc(o.diff)}</span>`:''}${e.n?`<span class="tag">${e.n.toLocaleString('uk-UA')} ігор</span>`:''}</div>
+  ${e.missing.length?`<div class="warn">Немає в лобі: ${e.missing.map(x=>esc(x.c.name)).join(', ')}</div>`:''}
+  ${main.length?`<div class="cards">${main.map(cardChip).join('')}</div>`:'<div class="cards" style="color:var(--mute);font-size:14px">Лише статистика, без гайда</div>'}
+  <button class="pickbtn" data-pick="${esc(o.id)}">${state.pick===o.id?'Обрано ✓':'Обрати цю збірку'}</button>
+  ${tips||extra.length||tw.length||o.src.hsr?`<details class="more"><summary>Поради та деталі</summary><div class="mb">
+   ${tips}
+   ${extra.length?`<h4>Прохідні карти</h4><div class="cards" style="padding:0">${extra.map(cardChip).join('')}</div>`:''}
+   ${tw.length?`<h4>Timewarp</h4><div class="cards" style="padding:0">${tw.map(cardChip).join('')}</div>`:''}
+   <h4>Джерела</h4><div class="src">
+   ${o.src.fs?`<span>Firestone</span><span>Тір ${esc(fsT)}</span>`:''}
+   ${o.src.hsr?`<span>HSReplay</span><span>Тір ${esc(hT)} · <a href="${esc(o.src.hsr.url)}" target="_blank" rel="noopener">гайд</a></span>`:''}
+   ${o.src.monk?`<span>HSMonk</span><span>Тір ${esc(mT)} · місце ${o.src.monk.avg} · популярність ${o.src.monk.pop}%</span>`:''}
+   </div></div></details>`:''}
+  </li>`;
+}
+function render(){
+  renderTribes();
+  const sel=state.sel;
+  const all=COMPS.map(evaluate).filter(e=>!state.diff||e.o.diff===state.diff);
+  const good=all.filter(e=>e.tribeOk&&e.o.guide).sort((a,b)=>b.score-a.score);
+  const guided=good,statOnly=all.filter(e=>e.tribeOk&&!e.o.guide&&e.raw&&e.raw.n>=30).sort((a,b)=>a.raw.avg-b.raw.avg);
+  $('rtitle').textContent=sel.length?'Найкращі збірки для лобі':'Загальний рейтинг збірок';
+  $('rsub').textContent=sel.length===5?'Рейтинг з урахуванням карт, яких у цьому лобі не буде.':sel.length?`Обрано ${sel.length} з 5. Обери всі, щоб перевірити доступність карт.`:'Обери 5 типів істот, щоб побачити збірки саме для свого матчу.';
+  const bb=Object.fromEntries(DATA.bb.tribes.map(t=>[t.tribe.slice(0,2)==='me'?'me':PREFIX[t.tribe],t]));
+  $('tribebar').innerHTML=sel.map(t=>{const b=bb[t];return `<span class="tchip" style="--c:${TR[t].c}"><i></i>${TR[t].ua}${b?` · ${b.avg.toFixed(2)}`:''}</span>`}).join('');
+  $('list').innerHTML=guided.length?guided.map(compHTML).join(''):'<li class="empty">Немає збірок під цей фільтр. Спробуй іншу складність.</li>';
+  $('statsec').innerHTML=statOnly.length?`<h3>Рідкісні архетипи</h3><p class="sub" style="color:var(--mute);font-size:14px;margin:0 0 8px">Лише статистика Firestone, мало ігор, тому оцінка ненадійна.</p><ul class="mini">${statOnly.map(e=>`<li><span>${esc(e.o.name)}</span><span>місце ${e.raw.avg.toFixed(2)} · ${e.raw.n} ігор</span></li>`).join('')}</ul>`:'';
+  const outs=sel.length===5?all.filter(e=>!e.tribeOk&&e.o.guide):[];
+  renderPick();
+  $('outsec').innerHTML=outs.length?`<h3>Недоступні в цьому лобі</h3><ul class="mini">${outs.map(e=>`<li><span>${esc(e.o.name)}</span><span>немає: ${TR[e.o.tribe].ua}</span></li>`).join('')}</ul>`:'';
+}
+function footer(live){
+  const d=s=>{const t=new Date(s);return isNaN(t)?s:t.toLocaleDateString('uk-UA',{day:'numeric',month:'long'})};
+  $('fresh').textContent=(live?'Firestone оновлено щойно':'Дані від '+d(DATA.built))+' · обери 5 типів у лобі';
+  $('foot').innerHTML=`<b>Звідки дані.</b> Firestone (тіри експертів і статистика ${live?'— наживо':'від '+d(DATA.fs.updated)}),
+  <a href="https://hsreplay.net/battlegrounds/comps/" target="_blank" rel="noopener">HSReplay</a> (тіри JeefHS, ${d(DATA.hsr.updated)}),
+  <a href="https://hsmonk.com/battlegrounds" target="_blank" rel="noopener">HSMonk</a> (${d(DATA.monk.updated)}),
+  <a href="https://www.battlebytes.net/comps/" target="_blank" rel="noopener">BattleBytes</a> (середнє місце за типом, ${DATA.bb.games} ігор).
+  Бал = середнє з тірів джерел і середнього місця; ключові карти відсутніх типів знижують бал.`;
+}
+
+// ---- picture-in-picture: draw the chosen comp on a canvas, stream it into a <video> ----
+let pipStream=null,pipTimer=null;
+function wrapText(ctx,text,maxW,maxLines){
+  const words=String(text).split(/\s+/),lines=[];let cur='';
+  for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;if(lines.length===maxLines)break}else cur=t}
+  if(lines.length<maxLines&&cur)lines.push(cur);
+  if(lines.length===maxLines&&words.join(' ').length>lines.join(' ').length){let l=lines[maxLines-1];while(ctx.measureText(l+'…').width>maxW&&l.length)l=l.slice(0,-1);lines[maxLines-1]=l+'…'}
+  return lines;
+}
+function drawPick(e){
+  // drawn in 640x360 units at 2x for a sharp, readable small PiP window
+  const cv=$('pc'),x=cv.getContext('2d'),W=640,H=360,F='-apple-system,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif';
+  x.setTransform(cv.width/W,0,0,cv.height/H,0,0);
+  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2b1c0f');g.addColorStop(1,'#140d07');
+  x.fillStyle=g;x.fillRect(0,0,W,H);x.strokeStyle='#c99a3e';x.lineWidth=4;x.strokeRect(2,2,W-4,H-4);
+  const o=e.o;x.textBaseline='top';
+  const tiers=[['FS',o.src.fs],['HSR',o.src.hsr],['Monk',o.src.monk]].filter(t=>t[1]&&t[1].tier);
+  x.font=`700 22px ${F}`;let tw=0;for(const [l,s] of tiers)tw+=x.measureText(s.tier).width+18+6;
+  let cx=W-16-tw;
+  for(const [l,s] of tiers){const w=x.measureText(s.tier).width+18;x.fillStyle=TIERCOL[s.tier]||'#777';x.fillRect(cx,16,w,32);x.fillStyle='#fff';x.fillText(s.tier,cx+9,20);cx+=w+6}
+  x.fillStyle='#f3d58e';x.font=`700 30px ${F}`;
+  x.fillText(wrapText(x,o.name,W-48-tw,1)[0]||'',16,15);
+  const ord={core:0,addon:1};
+  const list=e.cards.filter(c=>c.s in ord).sort((a,b)=>ord[a.s]-ord[b.s]).slice(0,12);
+  const tip=o.tips.find(t=>t.when);
+  const rows=Math.ceil(list.length/2),colW=(W-32-12)/2,top=62,rowH=Math.min(44,((tip?H-52:H-14)-top)/Math.max(rows,1));
+  list.forEach((c,i)=>{
+    const col=i%2,row=Math.floor(i/2);
+    const px=16+col*(colW+12),py=top+row*rowH,out=!cardAvail(c.c);
+    x.globalAlpha=out?.35:1;
+    const tc=c.c.races&&c.c.races[0]&&TR[c.c.races[0]]?TR[c.c.races[0]].c:'#7a6a58';
+    x.fillStyle=tc;x.fillRect(px,py+2,32,32);x.fillStyle='#fff';x.font=`700 21px ${F}`;x.textAlign='center';
+    x.fillText(c.c.spell?'✦':String(c.c.tier||'·'),px+16,py+7);x.textAlign='left';
+    x.fillStyle=c.s==='core'?'#f3d58e':'#efe4d0';x.font=`${c.s==='core'?700:500} 23px ${F}`;
+    const nm=wrapText(x,c.c.name,colW-42,1)[0]||'';x.fillText(nm,px+40,py+6);
+    if(out){x.strokeStyle='#efe4d0';x.lineWidth=2.5;x.beginPath();x.moveTo(px+40,py+19);x.lineTo(px+40+x.measureText(nm).width,py+19);x.stroke()}
+    x.globalAlpha=1;
+  });
+  if(tip){x.fillStyle='#e7b552';x.font=`700 19px ${F}`;const lab='Перехід: ';x.fillText(lab,16,H-38);
+    const w=x.measureText(lab).width;x.fillStyle='#efe4d0';x.font=`500 19px ${F}`;
+    x.fillText(wrapText(x,tip.when,W-32-w,1)[0]||'',16+w,H-38);}
+}
+function renderPick(){
+  const o=state.pick&&COMPS.find(c=>c.id===state.pick);
+  $('pp').hidden=!o;
+  if(!o){if(pipTimer){clearInterval(pipTimer);pipTimer=null}return}
+  const e=evaluate(o);drawPick(e);
+  const v=$('pv');
+  if(!pipStream&&$('pc').captureStream){pipStream=$('pc').captureStream(10);v.srcObject=pipStream;v.play().catch(()=>{})}
+  if(!pipStream){$('piphint').textContent='Цей браузер не вміє показувати збірку у вікні. Онови iOS або відкрий у Safari.';$('pipbtn').disabled=true}
+  // keep frames flowing so the stream stays alive
+  if(!pipTimer)pipTimer=setInterval(()=>{const c=state.pick&&COMPS.find(c=>c.id===state.pick);if(c)drawPick(evaluate(c))},1000);
+}
+function togglePip(){
+  const v=$('pv');
+  try{
+    if(document.pictureInPictureElement){document.exitPictureInPicture();return}
+    if(v.webkitPresentationMode==='picture-in-picture'){v.webkitSetPresentationMode('inline');return}
+    if(v.paused)v.play().catch(()=>{});
+    if(document.pictureInPictureEnabled&&v.requestPictureInPicture){v.requestPictureInPicture().catch(err=>{$('piphint').textContent='Не вдалося відкрити вікно: '+err.message})}
+    else if(v.webkitSupportsPresentationMode&&v.webkitSupportsPresentationMode('picture-in-picture')){v.webkitSetPresentationMode('picture-in-picture')}
+    else $('piphint').textContent='Цей браузер не підтримує режим «картинка в картинці».';
+  }catch(err){$('piphint').textContent='Не вдалося відкрити вікно: '+err.message}
+}
+
+// try live Firestone update (works when hosted outside sandbox)
+async function live(){
+  try{
+    const g=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()});
+    const [st,ov]=await Promise.all([g('https://static.zerotoheroes.com/hearthstone/data/battlegrounds-strategies/bgs-comps-strategies.gz.json'),g('https://static.zerotoheroes.com/api/bgs/comp-stats/last-patch/overview-v3.gz.json')]);
+    const mm=(s,m)=>{const a=(s.averagePlacementAtMmr||[]).find(x=>x.mmr===m),d=(s.placementDistributionAtMmr||[]).find(x=>x.mmr===m);if(!a)return null;let t=0,f=0;for(const r of d?d.placementDistribution:[]){t+=r.totalMatches;if(r.rank<=4)f+=r.totalMatches}return{n:a.dataPoints,avg:a.placement,top4:t?100*f/t:null}};
+    const fs={updated:ov.lastUpdateDate,comps:Object.values(st).filter(c=>c.name).map(c=>({id:c.compId,name:c.name,tier:c.powerLevel,diff:c.difficulty,cards:c.cards.map(k=>[k.cardId,k.status]),tips:(c.tips||[]).map(t=>({tip:t.tip,when:t.whenToCommit,author:t.author,date:t.date}))})),stats:ov.compStats.map(s=>({id:s.archetype,all:mm(s,100),high:mm(s,25)}))};
+    for(const c of fs.comps)for(const [id] of c.cards)if(!CARD[id]){const n=(st.find?st:Object.values(st)).flatMap(x=>x.cards).find(k=>k.cardId===id);CARD[id]={id,name:n?n.name:id,en:n?n.name:id,races:[],tier:0}}
+    DATA.fs=fs;COMPS=buildComps(fs);render();footer(true);
+  }catch(e){/* offline or blocked: keep built-in data */}
+}
+
+$('tribes').addEventListener('click',ev=>{const b=ev.target.closest('.tb');if(!b||b.disabled)return;const t=b.dataset.t;
+  state.sel=state.sel.includes(t)?state.sel.filter(x=>x!==t):[...state.sel,t];store.set('bg.sel',state.sel);render()});
+for(const id of ['mode','diff'])$(id).addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;state[id]=b.dataset.v;store.set('bg.'+id,state[id]);render()});
+$('reset').addEventListener('click',()=>{state.sel=[];store.set('bg.sel',[]);render()});
+$('list').addEventListener('click',ev=>{const b=ev.target.closest('[data-pick]');if(!b)return;
+  state.pick=b.dataset.pick;store.set('bg.pick',state.pick);render();$('pp').scrollIntoView({behavior:'smooth',block:'start'})});
+$('ppclose').addEventListener('click',()=>{state.pick=null;store.set('bg.pick',null);try{if(document.pictureInPictureElement)document.exitPictureInPicture()}catch(e){}render()});
+$('pipbtn').addEventListener('click',togglePip);
+render();footer(false);live();
+}
+</script>
+</body>
+</html>

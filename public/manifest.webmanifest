@@ -1,0 +1,13 @@
+{
+  "name": "Збірки Полів бою",
+  "short_name": "BG Збірки",
+  "lang": "uk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#16110c",
+  "theme_color": "#1b130c",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
