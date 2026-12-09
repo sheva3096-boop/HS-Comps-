@@ -1,1 +1,42 @@
+# Збирає сайт зі свіжими даними Firestone і публікує його на GitHub Pages.
+# Запускається: після кожної зміни в main, кожні 6 годин і вручну (Actions → Run workflow).
+name: Оновлення і публікація
 
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зібрати дані та сторінку
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File build.ps1
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
